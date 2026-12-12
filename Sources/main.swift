@@ -241,9 +241,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func runSetup() {
+        // A .command file opens in Terminal without Apple Events, so the signed app needs no automation entitlement.
         let quoted = cli.replacingOccurrences(of: "'", with: "'\\''")
-        let script = "tell application \"Terminal\"\nactivate\ndo script \"'\(quoted)' setup\"\nend tell"
-        NSAppleScript(source: script)?.executeAndReturnError(nil)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sudo-unlock-setup.command")
+        let script = "#!/bin/zsh\n'\(quoted)' setup\nrm -f \"$0\"\n"
+        guard (try? script.write(to: file, atomically: true, encoding: .utf8)) != nil else { NSSound.beep(); return }
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        NSWorkspace.shared.open(file)
     }
 
     @objc private func toggleLogin() {

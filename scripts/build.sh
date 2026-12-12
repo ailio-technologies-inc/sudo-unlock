@@ -31,7 +31,6 @@ cat > "$app/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Opens Terminal to run the one-time setup.</string>
   <key>NSHumanReadableCopyright</key><string>© Ailio Technologies Inc. MIT License.</string>
 </dict>
 </plist>

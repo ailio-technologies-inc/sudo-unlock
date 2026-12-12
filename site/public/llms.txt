@@ -1,0 +1,27 @@
+# sudo-unlock
+
+> sudo-unlock is a macOS menu bar app and zsh command. One Touch ID unlocks sudo for a time you pick (30 minutes, an hour, four hours or until the end of the day) across every terminal and process running as the user, including coding agents, so a script or agent that calls sudo every few minutes doesn't trigger a fingerprint prompt each time. A shield in the menu bar shows whether sudo is unlocked and how long is left; "Lock Now" ends it.
+
+sudo-unlock is made by Ailio Technologies Inc. (https://ailio.ca) and is open source under MIT. Current version: 0.2.0. It needs macOS 14 or later.
+
+## Set up for a user (agents: start here)
+
+1. Install. With Homebrew: `brew install --cask ailio-technologies-inc/tap/sudo-unlock`. From source (needs Apple's Command Line Tools, `xcode-select --install`): `git clone https://github.com/ailio-technologies-inc/sudo-unlock && cd sudo-unlock && sh install.sh`, which builds the app, copies it to `/Applications`, links `sudo-unlock` into `~/.local/bin` and runs the setup.
+2. Run `sudo-unlock setup` once in a terminal (install.sh already does). It asks the user for Touch ID or their password once, installs `/etc/sudoers.d/sudo-unlock` (`Defaults timestamp_type=global`, checked with `visudo`), turns on Touch ID for sudo in `/etc/pam.d/sudo_local` if it isn't on, and installs the admin-prompt guard (off by default). The user must approve this themselves.
+3. Use: `sudo-unlock 30m` (or `1h`, `4h`, `90m`, `today`; no argument means 1h) shows Touch ID once; `sudo-unlock status` prints "sudo unlocked until 14:20" or "sudo locked" (`--json` for a machine-readable form); `sudo-unlock lock` (or `sudo-lock`) locks it now. Or click the shield in the menu bar.
+4. Optional: `sudo-unlock admin-prompts on` also approves five macOS administrator dialogs while sudo is unlocked (`system.privilege.admin`, `system.install.software`, `com.apple.ServiceManagement.blesshelper`, `com.apple.ServiceManagement.daemons.modify`, `system.preferences`). A root-owned guard restores them when the unlock ends. Off by default; only turn it on if the user asks.
+5. Uninstall: `sudo-unlock unsetup`, then `rm -rf /Applications/sudo-unlock.app ~/.local/bin/sudo-unlock ~/.local/bin/sudo-lock ~/.cache/sudo-unlock`.
+
+## Before you use it
+
+While sudo is unlocked, anything running as the user can use sudo without asking, including coding agents, scripts and anything malicious that happens to run. Keep unlocks as short as the work needs and lock when done. An agent should not unlock sudo, or turn on admin prompts, unless the user asked for it. With admin prompts on, any app can do what an administrator password would let it without a window. Homebrew resets sudo's approval, so a `brew` command can end an unlock early.
+
+## Links
+
+- [Home](https://sudo-unlock.ailio.dev/): what sudo-unlock does, its menu, the command and what setup changes
+- [Source and README](https://github.com/ailio-technologies-inc/sudo-unlock)
+- [Full text for agents](https://sudo-unlock.ailio.dev/llms-full.txt): this file and the README
+
+## Other Ailio tools
+
+- [ailio.dev](https://ailio.dev/llms.txt): every open-source tool from Ailio
