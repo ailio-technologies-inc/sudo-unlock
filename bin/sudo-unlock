@@ -4,7 +4,7 @@
 emulate -L zsh
 setopt no_unset pipe_fail
 
-VERSION=0.2.0
+VERSION=0.3.0
 self=${0:A}
 here=${self:h}
 state=${XDG_CACHE_HOME:-$HOME/.cache}/sudo-unlock
@@ -31,6 +31,57 @@ EOF
 
 admin_on() { [[ -f $config ]] && grep -qx 'admin_prompts=on' $config; }
 
+# A managed Mac can set "Defaults timestamp_timeout=0" (Jamf ships /etc/sudoers.d/sudo_timeout):
+# sudo then forgets every approval at once, and an unlock, which keeps sudo's timestamp fresh, can't hold.
+# sudoers reads /etc/sudoers.d in name order and the last setting wins, so a rule named after the
+# policy's file overrides it. timeout_rule() is that name; zero_timeout() prints the policy's file
+# while the setting that wins is 0.
+timeout_setting() {
+  local LC_ALL=C f v last=""
+  for f in /etc/sudoers.d/*(N); do
+    [[ ${f:t} == *.* || ${f:t} == *~ || ! -r $f ]] && continue  # sudoers skips names with a dot or ending in ~
+    v=$(grep -hoE '^[[:space:]]*Defaults([:!>@][^[:space:]]*)?[[:space:]].*timestamp_timeout[[:space:]]*=[[:space:]]*-?[0-9.]+' $f | tail -1 | grep -oE '[-0-9.]+$')
+    [[ -n $v ]] && last="$f $v"
+  done
+  print -r -- $last
+}
+zero_timeout() { local s=$(timeout_setting); [[ -n $s && ${s##* } == 0(|.|.0*) ]] && print -r -- ${s% *}; }
+timeout_rule() {
+  local LC_ALL=C name=zz-sudo-unlock-timeout z=$(zero_timeout)
+  [[ -n $z && ${z:t} > $name ]] && name=${z:t}-sudo-unlock-timeout
+  print -r -- /etc/sudoers.d/$name
+}
+
+# Ask before overriding the policy: it was set on purpose, and only the person at the Mac can say it may change.
+offer_timeout_rule() {
+  local z=$(zero_timeout) r tmp
+  [[ -n $z ]] || return 0
+  r=$(timeout_rule)
+  print -r -- ""
+  print -r -- "This Mac's sudo policy ($z) sets timestamp_timeout=0: sudo asks again for every"
+  print -r -- "command, so an unlock can't hold. sudo-unlock can add $r, read after it, so"
+  print -r -- "one approval lasts 5 minutes (macOS's default) and an unlock keeps it fresh until the time you pick."
+  print -r -- "Whoever manages this Mac set that policy on purpose: check that changing it is allowed."
+  if ! read -q "?Add the rule? [y/N] "; then
+    print -r -- ""; print -r -- "Left as it is. Unlocks won't hold on this Mac, and each step below asks again."
+    return 0
+  fi
+  print -r -- ""
+  tmp=$(mktemp)
+  cat > $tmp <<EOF
+# Installed by sudo-unlock (https://github.com/ailio-technologies-inc/sudo-unlock).
+# $z sets timestamp_timeout=0, which keeps an unlock from holding. This file is read after it,
+# so one approval lasts 5 minutes again. Remove with: sudo-unlock unsetup
+Defaults timestamp_timeout=5
+EOF
+  # One sudo call: under the old policy every call asks again. Readable by everyone (sudo only refuses
+  # files others can write), so zero_timeout() and the menu bar can see that the override wins.
+  sudo sh -c "visudo -cqf '$tmp' && install -m 0444 -o root -g wheel '$tmp' '$r'" || { echo "the rule failed to validate; nothing changed" >&2; rm -f $tmp; return 1; }
+  rm -f $tmp
+  echo "✓ one approval lasts 5 minutes again ($r)"
+  sudo -v || exit 1
+}
+
 running() { [[ -f $pidf ]] && kill -0 $(<$pidf) 2>/dev/null; }
 
 lock() {
@@ -46,8 +97,10 @@ status() {
   local on=false end=0
   if running && sudo -n true 2>/dev/null; then on=true; end=$(<$untilf); fi
   if [[ ${1:-} == --json ]]; then
-    local setup=false admin=false; [[ -f $rule ]] && setup=true; admin_on && admin=true
-    print -r -- "{\"unlocked\":$on,\"until\":$end,\"setup\":$setup,\"adminPrompts\":$admin}"
+    local setup=false admin=false zero=false; [[ -f $rule ]] && setup=true; admin_on && admin=true
+    # An unlock that holds proves the policy doesn't apply (an unreadable later rule may override it).
+    ! $on && [[ -n $(zero_timeout) ]] && zero=true
+    print -r -- "{\"unlocked\":$on,\"until\":$end,\"setup\":$setup,\"adminPrompts\":$admin,\"zeroTimeout\":$zero}"
   elif $on; then echo "sudo unlocked until $(date -r $end '+%H:%M')$(admin_on && echo ', admin prompts too')"
   else echo "sudo locked"; fi
 }
@@ -56,6 +109,7 @@ setup() {
   [[ -t 0 ]] || { echo "run setup in a terminal" >&2; exit 1; }
   echo "sudo-unlock setup: Touch ID or your password, once."
   sudo -v || exit 1
+  offer_timeout_rule
   local tmp=$(mktemp)
   cat > $tmp <<'EOF'
 # Installed by sudo-unlock (https://github.com/ailio-technologies-inc/sudo-unlock).
@@ -127,7 +181,7 @@ unsetup() {
   lock >/dev/null
   [[ -x $helper ]] && sudo $helper revoke
   sudo launchctl bootout system/com.ailio.sudo-unlock.admin-guard 2>/dev/null
-  sudo rm -f $rule $guard $helper && echo "✓ removed the sudo rule and the admin-prompt guard (Touch ID for sudo left as it was)"
+  sudo rm -f $rule $guard $helper /etc/sudoers.d/*sudo-unlock-timeout(N) && echo "✓ removed the sudo rules and the admin-prompt guard (Touch ID for sudo left as it was)"
 }
 
 unlock() {
@@ -146,6 +200,14 @@ unlock() {
     # No terminal (the menu bar app): Touch ID first. macOS skips Touch ID in sudo's askpass
     # mode, so the password dialog is only a fallback for when Touch ID is cancelled or unavailable.
     sudo -v </dev/null 2>/dev/null || SUDO_ASKPASS=$here/sudo-unlock-askpass sudo -A -v || exit 1
+  fi
+  # The unlock keeps sudo's own timestamp fresh, so it can't hold where sudoers keeps none
+  # (a managed Mac's "Defaults timestamp_timeout=0", e.g. Jamf's /etc/sudoers.d/sudo_timeout).
+  if ! sudo -n true 2>/dev/null; then
+    local why=$(zero_timeout)
+    echo "sudo forgets every approval at once${why:+ ($why sets timestamp_timeout=0)}, so an unlock can't hold." >&2
+    echo "Run 'sudo-unlock setup' to add a rule that lets it hold, if this Mac's policy allows that." >&2
+    exit 1
   fi
   running && kill $(<$pidf) 2>/dev/null
   print $end > $untilf

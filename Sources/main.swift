@@ -187,6 +187,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             setup.target = self
             setup.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
             menu.addItem(setup)
+        } else if !state.unlocked, let policy = zeroTimeoutPolicy() {
+            // An unlock that holds proves the policy doesn't apply (an unreadable later rule may override it).
+            let fix = NSMenuItem(title: "Unlocks Can't Hold Here: Fix…", action: #selector(runSetup), keyEquivalent: "")
+            fix.target = self
+            fix.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+            fix.toolTip = "\(policy) sets timestamp_timeout=0, so sudo asks for every command and an unlock locks again at once. Setup explains it and asks before adding a rule that lets one approval last 5 minutes."
+            menu.addItem(fix)
         }
         let admin = NSMenuItem(title: "Also Approve Admin Prompts", action: #selector(toggleAdmin), keyEquivalent: "")
         admin.target = self
@@ -225,6 +232,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async { self?.busy = false; self?.refresh(animated: true) }
         }
         do { try process.run() } catch { busy = false }
+    }
+
+    /// The /etc/sudoers.d file whose timestamp_timeout wins, while it is 0 (a managed Mac's policy, e.g. Jamf's
+    /// sudo_timeout): sudo then keeps no approval, so an unlock can't hold. Same rule as the CLI's zero_timeout:
+    /// files in byte order, names with a dot or ending in ~ skipped, the last setting wins.
+    private func zeroTimeoutPolicy() -> String? {
+        let dir = "/etc/sudoers.d"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir),
+              let re = try? NSRegularExpression(pattern: #"^\s*Defaults(?:[:!>@]\S*)?\s.*timestamp_timeout\s*=\s*(-?[0-9.]+)"#, options: .anchorsMatchLines)
+        else { return nil }
+        var last: (file: String, value: Double)?
+        for name in names.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) })
+        where !name.contains(".") && !name.hasSuffix("~") {
+            let path = "\(dir)/\(name)"
+            guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+            let range = NSRange(text.startIndex..., in: text)
+            if let m = re.matches(in: text, range: range).last, let r = Range(m.range(at: 1), in: text), let v = Double(text[r]) {
+                last = (path, v)
+            }
+        }
+        guard let last, last.value == 0 else { return nil }
+        return last.file
     }
 
     private var adminPromptsOn: Bool {
