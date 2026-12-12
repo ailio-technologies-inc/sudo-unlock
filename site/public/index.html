@@ -117,11 +117,11 @@
         </div>
         <div class="feat span-6">
           <h3>A loop keeps the approval fresh</h3>
-          <p>An unlock runs <code>sudo -v</code> once, which shows the Touch ID prompt, then a small background loop runs <code>sudo -n -v</code> every 30 seconds until your time is up, and then <code>sudo -K</code>, which makes sudo ask again. The unlock runs nothing as root and stores no password.</p>
+          <p>An unlock runs <code>sudo -v</code> once, which shows the Touch ID prompt. A background loop then runs <code>sudo -n -v</code> every 30 seconds. When your time is up it runs <code>sudo -K</code>, and sudo asks again. Nothing runs as root and no password is stored.</p>
         </div>
         <div class="feat span-6">
-          <h3>One state, two ways in</h3>
-          <p>The loop&#39;s process ID and end time live in <code>~/.cache/sudo-unlock</code>. The menu bar app watches that folder, so an unlock from a terminal shows in the menu bar straight away, and one from the menu bar shows in <code>sudo-unlock status</code>.</p>
+          <h3>The menu bar and the command agree</h3>
+          <p>The loop&#39;s process ID and end time live in <code>~/.cache/sudo-unlock</code>, and the menu bar app watches that folder. Unlock from a terminal and the menu bar updates at once. Unlock from the menu bar and <code>sudo-unlock status</code> shows it.</p>
         </div>
       </div>
     </div>
@@ -130,8 +130,8 @@
   <!-- letters-assemble (dealt moment): the statement's letters fly into the line as it rises through the screen -->
   <section class="section statement" data-moment="letters-assemble" aria-labelledby="stmt-h">
     <div class="wrap">
-      <h2 class="mo-la__type" id="stmt-h">One fingerprint, then work</h2>
-      <p class="mo-la__sub">Start an agent on a long job and it won&#39;t sit waiting for your finger every time it needs sudo. When the time runs out, or you click Lock Now, sudo asks again.</p>
+      <h2 class="mo-la__type" id="stmt-h">Long jobs don&#39;t stop for sudo</h2>
+      <p class="mo-la__sub">Start an agent on a long job and walk away. It won&#39;t wait for your fingerprint each time it calls sudo. When the time runs out, or you click Lock Now, sudo asks again.</p>
     </div>
   </section>
 
@@ -140,8 +140,8 @@
       <div class="grid wide-grid">
         <div class="span-5 wide-copy">
           <h2 id="menu-h">A shield in the menu bar</h2>
-          <p>Locked, it&#39;s an outline shield with a lock. Unlocked, it has a slash through it and the time left beside it, <code>45m</code> or <code>1:20</code>, and it animates between the two. Click it and pick how long; while sudo is unlocked the same items extend it, and <b>Lock Now</b> (<code>⌘L</code>) ends it early.</p>
-          <p id="cli">The same from a terminal: <code>sudo-unlock 30m</code>, or <code>1h</code>, <code>4h</code>, <code>90m</code>, <code>today</code> (until 23:59); no argument means an hour. <code>sudo-unlock lock</code>, or <code>sudo-lock</code>, locks it now. The menu bar and the command share their state, so an unlock from either shows in both straight away.</p>
+          <p>Locked, it&#39;s an outline shield with a lock. Unlocked, it has a slash through it and the time left beside it, such as <code>45m</code> or <code>1:20</code>. Click it to pick how long. While sudo is unlocked, the same items add time, and <b>Lock Now</b> (<code>⌘L</code>) ends it early.</p>
+          <p id="cli">From a terminal, run <code>sudo-unlock 30m</code>, or use <code>1h</code>, <code>4h</code>, <code>90m</code> or <code>today</code> (until 23:59). With no argument it unlocks for an hour. <code>sudo-unlock lock</code>, or <code>sudo-lock</code>, locks it now.</p>
         </div>
         <div class="span-7 start-6 menu-figs">
           <div class="states">
@@ -171,7 +171,7 @@
     <div class="wrap">
       <div class="section-head">
         <h2 id="admin-h">Admin dialogs too, if you want them</h2>
-        <p>macOS&#39;s own administrator windows go through a different system from sudo and ask every time. Turn on <b>Also Approve Admin Prompts</b>, or run <code>sudo-unlock admin-prompts on</code>, and while sudo is unlocked these five are approved without a window. It&#39;s off by default.</p>
+        <p>macOS administrator windows don&#39;t use sudo, so they still ask every time. Turn on <b>Also Approve Admin Prompts</b>, or run <code>sudo-unlock admin-prompts on</code>, and these five are approved without a window while sudo is unlocked. It&#39;s off by default.</p>
       </div>
       <div class="grid admin-grid">
         <div class="span-7 rights-wrap">
@@ -193,7 +193,7 @@
           </div>
           <div class="feat">
             <h3>A root-owned guard</h3>
-            <p>A small root-owned guard runs at startup, every 15 seconds and whenever the unlock changes, so the rights come back however the unlock ends: a lock, the time running out, Homebrew resetting sudo, a logout, a crash or a restart. The list of rights is fixed inside the root-owned file, so nothing running as you can add to it.</p>
+            <p>A root-owned guard checks at startup, every 15 seconds and whenever the unlock changes. The rights come back however the unlock ends: you lock it, the time runs out, Homebrew resets sudo, you log out, the app crashes or the Mac restarts. The list of rights is fixed in the guard, so nothing running as you can add to it.</p>
           </div>
         </div>
       </div>
@@ -233,8 +233,8 @@
         </div>
         <ul class="span-7 start-6 caveats">
           <li><b>Admin prompts</b> With them turned on, any app can do what an administrator password would let it, without you seeing a window. Leave it off unless you need it.</li>
-          <li><b>While locked</b> The global rule means a normal sudo approval also lasts sudo&#39;s usual 5 minutes in every window, instead of only the one you approved it in.</li>
-          <li><b>Homebrew</b> Homebrew deliberately resets sudo&#39;s approval, so a <code>brew</code> command can end an unlock early. The menu bar shows it as locked when that happens.</li>
+          <li><b>While locked</b> Because of the global rule, a normal sudo approval lasts its usual 5 minutes in every window, not only the one you approved it in.</li>
+          <li><b>Homebrew</b> Homebrew resets sudo&#39;s approval on purpose, so a <code>brew</code> command can end an unlock early. The menu bar then shows it as locked.</li>
           <li><b>Password managers</b> Their approvals are separate and still ask each time.</li>
           <li><b>No Touch ID</b> If you cancel Touch ID, or it isn&#39;t available (lid closed, say), the menu bar app falls back to a password dialog.</li>
         </ul>
@@ -247,7 +247,7 @@
       <div class="grid tap-grid">
         <div class="span-5 tap-copy">
           <h2 id="install-h">Install sudo-unlock</h2>
-          <p>You need macOS 14 or later. Homebrew installs the notarized app. To build it from source instead you need Apple&#39;s Command Line Tools (<code>xcode-select --install</code>); <code>install.sh</code> builds the app, copies it to <code>/Applications</code>, links the <code>sudo-unlock</code> command into <code>~/.local/bin</code> and runs the setup. Read <a href="#security">Before you use it</a> first.</p>
+          <p>You need macOS 14 or later. Homebrew installs the notarized app. To build from source, you need Apple&#39;s Command Line Tools (<code>xcode-select --install</code>). <code>install.sh</code> builds the app, copies it to <code>/Applications</code>, links the <code>sudo-unlock</code> command into <code>~/.local/bin</code> and runs setup. First, read <a href="#security">the risks of unlocking sudo</a>.</p>
           <ul class="tap-list">
             <li><b>sudo-unlock setup</b><br>once: the sudo rule, Touch ID for sudo and the admin-prompt guard</li>
             <li><b>sudo-unlock 30m</b><br>unlock, or click the shield in the menu bar</li>

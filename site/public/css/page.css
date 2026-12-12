@@ -155,3 +155,13 @@
 /* the footer's name is long: keep it on one line */
 .closing .close-name { font-size: clamp(56px, 13vw, 200px); white-space: nowrap; }
 @media (max-width: 379px) { .closing .close-name { font-size: 15vw; } .closing__links .footer__col { grid-column: 1 / -1; } }
+
+/* sections fit their content: the kit's one-screen-per-section height left a screen of blank page under
+   short sections (the hero keeps its screen; the statement keeps most of one for its moment) */
+main > .section:not(.hero), footer.closing { height: auto; min-height: 0; }
+main > .section:not(.hero) > .wrap, footer.closing > .wrap { height: auto; }
+main > .section.statement { min-height: 70vh; min-height: 70svh; display: flex; flex-direction: column; justify-content: center; }
+@media (max-width: 639px) {
+  main > .section:not(.hero), footer.closing { min-height: 0; }
+  main > .section.statement { min-height: 60svh; }
+}

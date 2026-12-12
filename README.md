@@ -1,6 +1,6 @@
 # sudo-unlock
 
-Touch ID for sudo is nice until you're running a script or a coding agent that calls `sudo` every few minutes, and every call means another fingerprint prompt. sudo-unlock lets you approve once and have sudo stop asking for a time you pick: 30 minutes, an hour, four hours or the rest of the day. A shield in the menu bar shows whether sudo is unlocked and how long is left, and locks it again with one click.
+A script or a coding agent that calls `sudo` every few minutes means a Touch ID prompt every few minutes. With sudo-unlock you approve once, and sudo stops asking for the time you pick: 30 minutes, an hour, four hours or the rest of the day. A shield in the menu bar shows whether sudo is unlocked and how long is left. One click locks it again.
 
 <p align="center">
   <img src="screenshots/locked.png" width="300" alt="The menu bar with sudo locked: an outline shield with a lock">
@@ -12,7 +12,16 @@ The unlock covers every terminal and every process running as you, not just the 
 
 ## Install
 
-You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`).
+You need macOS 14 or later. Homebrew installs the notarized app:
+
+```sh
+brew install --cask ailio-technologies-inc/tap/sudo-unlock
+sudo-unlock setup
+```
+
+Setup runs once and asks for Touch ID or your password once. The app opens at login from then on. You can turn that off from its menu.
+
+To build from source instead, you need Apple's Command Line Tools (`xcode-select --install`):
 
 ```sh
 git clone https://github.com/ailio-technologies-inc/sudo-unlock
@@ -20,25 +29,25 @@ cd sudo-unlock
 sh install.sh
 ```
 
-That builds the app, copies it to `/Applications`, links the `sudo-unlock` command into `~/.local/bin`, and runs the one-time setup, which asks for Touch ID or your password once. The app opens at login from then on; turn that off from its menu.
+`install.sh` builds the app, copies it to `/Applications`, links the `sudo-unlock` command into `~/.local/bin` and runs setup.
 
 ## Use
 
 Click the shield and pick how long. Touch ID appears once. While sudo is unlocked the shield has a slash through it and shows the time left. "Lock Now" ends it early, and picking a time again extends it.
 
-The same from a terminal:
+From a terminal:
 
 ```sh
 sudo-unlock 30m       # or 1h, 4h, 90m, today (until 23:59); no argument means 1h
 sudo-unlock status    # "sudo unlocked until 14:20" or "sudo locked"
-sudo-unlock lock      # lock now
+sudo-unlock lock      # lock now (also: sudo-lock)
 ```
 
-The menu bar and the command share their state, so an unlock from either shows up in both straight away.
+The menu bar and the command share their state, so an unlock from either shows in both at once.
 
 ## Admin dialogs too (optional)
 
-sudo isn't the only thing that asks. macOS's own administrator windows ("Allow administrator access for sfltool?", an installer package, an app adding a privileged helper or a background service, the lock in System Settings) go through a different system and ask every time. Turn on **Also Approve Admin Prompts** in the menu, or:
+macOS administrator windows don't use sudo, so they still ask every time. That covers "Allow administrator access for sfltool?", installer packages, apps adding a privileged helper or a background service, and the lock in System Settings. Turn on **Also Approve Admin Prompts** in the menu, or:
 
 ```sh
 sudo-unlock admin-prompts on    # off to turn it off again
@@ -54,13 +63,13 @@ While sudo is unlocked, those five kinds of request are approved without a windo
 | `com.apple.ServiceManagement.daemons.modify` | apps adding or removing background services |
 | `system.preferences` | the lock in System Settings |
 
-Before it changes a right it saves the right's definition, and when the unlock ends it writes it back exactly as it was. A small root-owned guard (`/usr/local/libexec/sudo-unlock-admin`, run by the LaunchDaemon `com.ailio.sudo-unlock.admin-guard` at startup, every 15 seconds and whenever the unlock changes) restores them however the unlock ends: you lock it, the time runs out, Homebrew resets sudo, you log out, something crashes or the Mac restarts. The list of rights is fixed inside that root-owned file, so nothing running as you can add to it.
+Before it changes a right, sudo-unlock saves the right's definition. When the unlock ends, it writes it back exactly as it was. A root-owned guard (`/usr/local/libexec/sudo-unlock-admin`, run by the LaunchDaemon `com.ailio.sudo-unlock.admin-guard` at startup, every 15 seconds and whenever the unlock changes) restores them however the unlock ends: you lock it, the time runs out, Homebrew resets sudo, you log out, something crashes or the Mac restarts. The list of rights is fixed inside that root-owned file, so nothing running as you can add to it.
 
 ## What setup changes
 
 `sudo-unlock setup` makes these changes, and they survive macOS updates:
 
-- **`/etc/sudoers.d/sudo-unlock`** sets `Defaults timestamp_type=global`. By default sudo remembers an approval per terminal window, so an unlock in one window would do nothing for an agent running in another. With this rule one approval counts for every terminal and process running as you. It's checked with `visudo` before it's installed. While sudo is *locked* this only means a normal approval also lasts sudo's usual 5 minutes in every window instead of one.
+- **`/etc/sudoers.d/sudo-unlock`** sets `Defaults timestamp_type=global`. By default sudo remembers an approval per terminal window, so an unlock in one window would do nothing for an agent running in another. With this rule one approval counts for every terminal and process running as you. It's checked with `visudo` before it's installed. While sudo is locked, this only means a normal approval also lasts sudo's usual 5 minutes in every window instead of one.
 - **`/etc/pam.d/sudo_local`** turns on Touch ID for sudo, if it isn't on already. If [pam-reattach](https://github.com/fabianishere/pam_reattach) is installed it's added too, so Touch ID also works inside tmux and other terminal multiplexers. The previous file is kept as `sudo_local.sudo-unlock.bak`.
 
 - **`/usr/local/libexec/sudo-unlock-admin`** and **`/Library/LaunchDaemons/com.ailio.sudo-unlock.admin-guard.plist`**: the guard for the optional admin-dialog approvals above. It does nothing unless you turn them on.
@@ -69,7 +78,7 @@ Before it changes a right it saves the right's definition, and when the unlock e
 
 ## How it works
 
-An unlock runs `sudo -v` once, which shows the Touch ID prompt, then starts a small background loop that runs `sudo -n -v` every 30 seconds to keep sudo's approval fresh until the time you picked. Then it runs `sudo -K`, which makes sudo ask again. The loop's process ID and end time live in `~/.cache/sudo-unlock`, which is how the menu bar knows the state. Nothing runs as root, and nothing stores your password.
+An unlock runs `sudo -v` once, which shows the Touch ID prompt. A background loop then runs `sudo -n -v` every 30 seconds to keep sudo's approval fresh. When your time is up, it runs `sudo -K`, and sudo asks again. The loop's process ID and end time live in `~/.cache/sudo-unlock`, which is how the menu bar knows the state. Nothing runs as root, and nothing stores your password.
 
 The menu bar app is a few hundred lines of Swift with no dependencies. It runs the bundled `sudo-unlock` script and watches its state folder. When the app has no terminal to ask in, it still uses Touch ID first. If you cancel Touch ID, or it isn't available (lid closed, say), it falls back to a password dialog.
 
@@ -77,7 +86,7 @@ The menu bar app is a few hundred lines of Swift with no dependencies. It runs t
 
 While sudo is unlocked, **anything running as your user can use sudo without asking you**. That includes coding agents, scripts and anything malicious that happens to run. That's the point of the tool, so keep unlocks as short as the work needs, and lock it when you're done.
 
-With admin prompts turned on, the same goes for macOS administrator dialogs: any app can do what an administrator password would let it, without you seeing a window. Leave it off unless you need it. Password managers' approvals are separate and still ask each time. Homebrew deliberately resets sudo's approval, so a `brew` command can end an unlock early; the menu bar shows it as locked when that happens.
+With admin prompts turned on, the same goes for macOS administrator dialogs: any app can do what an administrator password would let it, without you seeing a window. Leave it off unless you need it. Password managers' approvals are separate and still ask each time. Homebrew resets sudo's approval on purpose, so a `brew` command can end an unlock early. The menu bar then shows it as locked.
 
 ## Build from source
 
@@ -90,7 +99,14 @@ swift scripts/make-icon.swift  # redraws assets/AppIcon.icns
 
 ```sh
 sudo-unlock unsetup
-rm -rf /Applications/sudo-unlock.app ~/.local/bin/sudo-unlock ~/.local/bin/sudo-lock ~/.cache/sudo-unlock
+brew uninstall --cask sudo-unlock    # if you installed with Homebrew
+rm -rf ~/.cache/sudo-unlock
+```
+
+If you built from source, remove the app and the links instead of running `brew uninstall`:
+
+```sh
+rm -rf /Applications/sudo-unlock.app ~/.local/bin/sudo-unlock ~/.local/bin/sudo-lock
 ```
 
 ## License

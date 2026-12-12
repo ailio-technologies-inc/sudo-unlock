@@ -122,3 +122,35 @@ render(size, to: "site/public/img/menu.png") {
         }
     }
 }
+
+// The two states, img/locked.png and img/unlocked.png: a piece of the menu bar, zoomed so the icon reads at the page's
+// 300 by 64, with the item and its neighbours (Wi-Fi, Spotlight, the clock) whole and the item at the same place in both.
+func barState(_ path: String, unlocked: Bool) {
+    let size = NSSize(width: 300, height: 64)
+    render(size, to: path) {
+        NSGradient(colors: [rgb(0x5c7092), rgb(0x4d5f80)])!.draw(in: NSRect(origin: .zero, size: size), angle: 90)
+        let zoom: CGFloat = 1.75
+        let cg = NSGraphicsContext.current!.cgContext
+        cg.saveGState()
+        // the bar's 26 points, zoomed and centred vertically
+        cg.translateBy(x: 0, y: (size.height - 26 * zoom) / 2)
+        cg.scaleBy(x: zoom, y: zoom)
+        let w = size.width / zoom
+        let white = NSColor.white
+        let barFont = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+        // right to left: the clock, Spotlight, Wi-Fi, then sudo-unlock's item, its icon at the same x in both states
+        text("13:25", barFont, white, x: w - 8, midY: 13, alignRight: true)
+        symbol("magnifyingglass", 12.5, white, at: NSPoint(x: w - 58, y: 13))
+        symbol("wifi", 13, white, at: NSPoint(x: w - 80, y: 13))
+        let iconX: CGFloat = 26
+        if unlocked {
+            symbol("shield.slash", 14, white, at: NSPoint(x: iconX, y: 13))
+            text("45m", NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular), white, x: iconX + 11, midY: 13)
+        } else {
+            symbol("lock.shield", 14, white, at: NSPoint(x: iconX, y: 13))
+        }
+        cg.restoreGState()
+    }
+}
+barState("site/public/img/locked.png", unlocked: false)
+barState("site/public/img/unlocked.png", unlocked: true)
