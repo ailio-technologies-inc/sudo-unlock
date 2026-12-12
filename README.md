@@ -1,6 +1,6 @@
 # sudo-unlock
 
-A script or a coding agent that calls `sudo` every few minutes means a Touch ID prompt every few minutes. With sudo-unlock you approve once, and sudo stops asking for the time you pick: 30 minutes, an hour, four hours or the rest of the day. A shield in the menu bar shows whether sudo is unlocked and how long is left. One click locks it again.
+A menu bar app for macOS. Approve `sudo` with Touch ID once and it won't ask again for the time you pick: 30 minutes, an hour, four hours or the rest of the day. That helps when a script or coding agent runs sudo often. A shield in the menu bar shows whether sudo is unlocked and how long is left. One click locks it again.
 
 <p align="center">
   <img src="screenshots/locked.png" width="300" alt="The menu bar with sudo locked: an outline shield with a lock">

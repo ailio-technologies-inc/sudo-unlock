@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>sudo-unlock: one Touch ID, then sudo stops asking</title>
+<title>sudo-unlock: approve sudo once with Touch ID</title>
 <meta name="description" content="A macOS menu bar app and command: one Touch ID unlocks sudo for 30 minutes, an hour, four hours or the rest of the day, in every terminal and agent. Open source, from Ailio.">
 <meta name="robots" content="index, follow">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="sudo-unlock">
-<meta property="og:title" content="sudo-unlock: one Touch ID, then sudo stops asking">
+<meta property="og:title" content="sudo-unlock: approve sudo once with Touch ID">
 <meta property="og:description" content="Approve sudo once with Touch ID and it stays unlocked for the time you pick, in every terminal. A shield in the macOS menu bar shows the time left.">
 <meta property="og:url" content="https://sudo-unlock.ailio.dev/">
 <meta property="og:image" content="https://sudo-unlock.ailio.dev/share.jpg">
@@ -56,7 +56,7 @@
             </div>
             <div class="menu-col span-4">
               <p class="t-label">Desktop apps</p>
-              <a href="https://sudo-unlock.ailio.dev" aria-current="page"><b class="tool"><img src="img/icon.png" alt="" width="20" height="20">sudo-unlock</b><span>One Touch ID unlocks sudo for a set time</span></a>
+              <a href="https://sudo-unlock.ailio.dev" aria-current="page"><b class="tool"><img src="img/icon.png" alt="" width="20" height="20">sudo-unlock</b><span>Approve sudo once for a set time</span></a>
               <a href="https://tailfuse.ailio.dev"><b class="tool"><img src="https://ailio.dev/img/tailfuse-icon.svg" alt="" width="20" height="20">Tailfuse</b><span>Several Tailscale tailnets online at once</span></a>
             </div>
             <div class="menu-col span-4">
@@ -81,8 +81,8 @@
   <section class="hero hero--triptych" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="span-4 hero-copy">
-        <h1 id="hero-h"><span class="hl">One Touch&nbsp;ID</span>, then sudo stops asking</h1>
-        <p class="hero__lead">A script or a coding agent that calls <code>sudo</code> every few minutes means a fingerprint prompt every few minutes. Approve once, and sudo stays unlocked for the time you pick, in every terminal.</p>
+        <h1 id="hero-h"><span class="hl">Keep sudo unlocked</span> while you work</h1>
+        <p class="hero__lead">A menu bar app for macOS. Approve <code>sudo</code> with Touch ID once and it won&#39;t ask again for 30 minutes, an hour, four hours or the rest of the day, in any terminal or coding agent.</p>
         <div class="btn-row"><a class="btn btn--primary" href="#install">Install sudo-unlock<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><div class="setup-split" id="setup-split"><button class="btn btn--secondary setup-split__main" type="button" id="ai-setup" aria-describedby="ai-setup-note"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>Set up with AI</span></button><button class="btn btn--secondary setup-split__toggle" type="button" id="setup-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="setup-menu" aria-label="More ways to set up"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="setup-split__menu" id="setup-menu" role="menu" hidden><button type="button" role="menuitem" data-setup="ai"><strong>Set up with AI</strong><span>Copy a prompt for Claude, ChatGPT or Cursor</span></button><a role="menuitem" href="#install"><strong>Set up manually</strong><span>Install, run the one-time setup, unlock</span></a><button type="button" role="menuitem" data-copy="brew install --cask ailio-technologies-inc/tap/sudo-unlock" data-done="Homebrew command copied. Paste it into a terminal."><strong>Copy the Homebrew command</strong><span><code>brew install --cask ailio-technologies-inc/tap/sudo-unlock</code></span></button><button type="button" role="menuitem" data-copy="git clone https://github.com/ailio-technologies-inc/sudo-unlock &amp;&amp; cd sudo-unlock &amp;&amp; sh install.sh" data-done="Install commands copied. They need Apple's Command Line Tools."><strong>Copy the build-from-source commands</strong><span><code>git clone https://github.com/ailio-technologies-inc/sudo-unlock &amp;&amp; cd sudo-unlock &amp;&amp; sh install.sh</code></span></button></div></div></div>
         <p class="hero__note" id="ai-setup-note" role="status">Copies a setup prompt for Claude, ChatGPT or Cursor.</p>
         <textarea class="ai-prompt" id="ai-prompt" readonly hidden aria-label="sudo-unlock setup prompt">Fetch and follow the instructions to set me up with sudo-unlock from https://sudo-unlock.ailio.dev/llms.txt</textarea>

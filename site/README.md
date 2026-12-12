@@ -21,7 +21,7 @@ Cloudflare Pages project `sudo-unlock-site`.
 
 The terminals on the page are real output: `sudo-unlock help` and `sudo-unlock status`, and the setup and `install.sh`
 lines are the script's own messages. If those messages change, re-capture them rather than editing the text. The menu bar
-pictures are the README's `screenshots/locked.png` and `unlocked.png`; `img/icon.png` is `assets/AppIcon.icns` at 256px
+pictures, `img/locked.png` and `unlocked.png`, are drawn by the same script (copy them to the README's `screenshots/`); `img/icon.png` is `assets/AppIcon.icns` at 256px
 (`sips -s format png -z 256 256`); `img/menu.png`, the open menu, is drawn by `swift site/render-images.swift` (run from the
 repository root) with the app's SF Symbols and menu items, so redraw it when the menu changes. `share.jpg` is the hero at
 1440x756, scaled to 1200x630.

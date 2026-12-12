@@ -1,5 +1,5 @@
 #!/bin/zsh
-# sudo-unlock: one Touch ID, then sudo stops asking until the time you picked.
+# sudo-unlock: approve sudo once with Touch ID, and it stays approved until the time you picked.
 # https://github.com/ailio-technologies-inc/sudo-unlock
 emulate -L zsh
 setopt no_unset pipe_fail

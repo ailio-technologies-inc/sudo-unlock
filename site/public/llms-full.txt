@@ -1,6 +1,6 @@
 # sudo-unlock
 
-> sudo-unlock is a macOS menu bar app and zsh command. One Touch ID unlocks sudo for a time you pick (30 minutes, an hour, four hours or until the end of the day) across every terminal and process running as the user, including coding agents, so a script or agent that calls sudo every few minutes doesn't trigger a fingerprint prompt each time. A shield in the menu bar shows whether sudo is unlocked and how long is left; "Lock Now" ends it.
+> sudo-unlock is a macOS menu bar app and zsh command. One Touch ID approves sudo for a time you pick (30 minutes, an hour, four hours or until the end of the day) across every terminal and process running as the user, including coding agents, so a script or agent that calls sudo every few minutes doesn't trigger a fingerprint prompt each time. A shield in the menu bar shows whether sudo is unlocked and how long is left; "Lock Now" ends it.
 
 sudo-unlock is made by Ailio Technologies Inc. (https://ailio.ca) and is open source under MIT. Current version: 0.2.0. It needs macOS 14 or later.
 
@@ -33,7 +33,7 @@ While sudo is unlocked, anything running as the user can use sudo without asking
 
 # sudo-unlock
 
-A script or a coding agent that calls `sudo` every few minutes means a Touch ID prompt every few minutes. With sudo-unlock you approve once, and sudo stops asking for the time you pick: 30 minutes, an hour, four hours or the rest of the day. A shield in the menu bar shows whether sudo is unlocked and how long is left. One click locks it again.
+A menu bar app for macOS. Approve `sudo` with Touch ID once and it won't ask again for the time you pick: 30 minutes, an hour, four hours or the rest of the day. That helps when a script or coding agent runs sudo often. A shield in the menu bar shows whether sudo is unlocked and how long is left. One click locks it again.
 
 
 The unlock covers every terminal and every process running as you, not just the window you approved it in. When the time is up, or you lock it, sudo asks for Touch ID again as normal.
