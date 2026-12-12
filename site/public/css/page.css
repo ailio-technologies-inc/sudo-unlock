@@ -1,4 +1,4 @@
-/* paddock's page styles (github.com/ailio-technologies-inc/paddock, site/public/index.html), moved out of the page
+/* The shared Ailio tool-page styles (as gitgate's site/public/css/page.css), moved out of the page
    because the CSP allows no inline style. Unchanged; sudo-unlock's additions are at the end. */
 :root {
   --p-bg: #ffffff; --p-surface: #f4f4f4; --p-ink: #111111; --p-muted: #6b6b6b;
@@ -95,7 +95,7 @@
 .menu-col a:hover .tool, .menu-col a[aria-current="page"] .tool { color: var(--action); }
 .menu-col a:has(.tool img) > span { padding-left: 30px; }
 
-/* the design gate asks body text to read at 7:1 (paddock's grey reads 5.3:1), and split columns to share a top */
+/* the design gate asks body text to read at 7:1 (the template's grey reads 5.3:1), and split columns to share a top */
 .feat p, .wide-copy p, main .mo-la__sub, .section-head p, .setup-undo { color: #3b3b3b; }
 .wide-grid, .tap-grid { align-items: start; }
 .feat-grid { row-gap: 40px; }

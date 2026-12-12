@@ -1,13 +1,12 @@
 # site/: https://sudo-unlock.ailio.dev
 
-The landing page: hand-written static HTML on the shared ailio.dev template (paddock's page,
-https://paddock.ailio.dev, as used by gitgate.ailio.dev), no build step. Files in `public/`, served by the
+The landing page: hand-written static HTML on the shared ailio.dev template (as gitgate.ailio.dev uses it), no build step. Files in `public/`, served by the
 Cloudflare Pages project `sudo-unlock-site`.
 
 ## Update it
 
-1. Edit `public/` (the page is `public/index.html`). `public/assets/` is the design kit, copied unchanged from paddock: do
-   not edit it. The page's own CSS is `public/css/page.css` (paddock's page styles plus sudo-unlock's lines at the end);
+1. Edit `public/` (the page is `public/index.html`). `public/assets/` is the design kit, copied unchanged from gitgate: do
+   not edit it. The page's own CSS is `public/css/page.css` (the shared page styles plus sudo-unlock's lines at the end);
    the fonts are self-hosted in `public/fonts/`, since the CSP allows no other origin. The kit gives each section one
    screen at 1280 and wider (708px of content at 1440x900): content that doesn't fit runs into the next section.
 2. `node site/check.mjs`: every file and `#anchor` the page names exists, the SEO tags (canonical, description, Open Graph,
