@@ -36,14 +36,36 @@ sudo-unlock lock      # lock now
 
 The menu bar and the command share their state, so an unlock from either shows up in both straight away.
 
+## Admin dialogs too (optional)
+
+sudo isn't the only thing that asks. macOS's own administrator windows ("Allow administrator access for sfltool?", an installer package, an app adding a privileged helper or a background service, the lock in System Settings) go through a different system and ask every time. Turn on **Also Approve Admin Prompts** in the menu, or:
+
+```sh
+sudo-unlock admin-prompts on    # off to turn it off again
+```
+
+While sudo is unlocked, those five kinds of request are approved without a window:
+
+| Right | What asks for it |
+| --- | --- |
+| `system.privilege.admin` | "Allow administrator access for …" (tools run as root through `AuthorizationExecuteWithPrivileges`) |
+| `system.install.software` | installer packages |
+| `com.apple.ServiceManagement.blesshelper` | apps installing a privileged helper |
+| `com.apple.ServiceManagement.daemons.modify` | apps adding or removing background services |
+| `system.preferences` | the lock in System Settings |
+
+Before it changes a right it saves the right's definition, and when the unlock ends it writes it back exactly as it was. A small root-owned guard (`/usr/local/libexec/sudo-unlock-admin`, run by the LaunchDaemon `com.ailio.sudo-unlock.admin-guard` at startup, every 15 seconds and whenever the unlock changes) restores them however the unlock ends: you lock it, the time runs out, Homebrew resets sudo, you log out, something crashes or the Mac restarts. The list of rights is fixed inside that root-owned file, so nothing running as you can add to it.
+
 ## What setup changes
 
-`sudo-unlock setup` makes two changes, and both survive macOS updates:
+`sudo-unlock setup` makes these changes, and they survive macOS updates:
 
 - **`/etc/sudoers.d/sudo-unlock`** sets `Defaults timestamp_type=global`. By default sudo remembers an approval per terminal window, so an unlock in one window would do nothing for an agent running in another. With this rule one approval counts for every terminal and process running as you. It's checked with `visudo` before it's installed. While sudo is *locked* this only means a normal approval also lasts sudo's usual 5 minutes in every window instead of one.
 - **`/etc/pam.d/sudo_local`** turns on Touch ID for sudo, if it isn't on already. If [pam-reattach](https://github.com/fabianishere/pam_reattach) is installed it's added too, so Touch ID also works inside tmux and other terminal multiplexers. The previous file is kept as `sudo_local.sudo-unlock.bak`.
 
-`sudo-unlock unsetup` removes the sudoers rule and leaves Touch ID as it is.
+- **`/usr/local/libexec/sudo-unlock-admin`** and **`/Library/LaunchDaemons/com.ailio.sudo-unlock.admin-guard.plist`**: the guard for the optional admin-dialog approvals above. It does nothing unless you turn them on.
+
+`sudo-unlock unsetup` restores any approved rights, removes the sudoers rule and the guard, and leaves Touch ID as it is.
 
 ## How it works
 
@@ -55,7 +77,7 @@ The menu bar app is a few hundred lines of Swift with no dependencies. It runs t
 
 While sudo is unlocked, **anything running as your user can use sudo without asking you**. That includes coding agents, scripts and anything malicious that happens to run. That's the point of the tool, so keep unlocks as short as the work needs, and lock it when you're done.
 
-It covers `sudo` only. macOS's own administrator dialogs (the "Allow administrator access for …" windows) and password managers' approvals are separate and still ask each time. Homebrew deliberately resets sudo's approval, so a `brew` command can end an unlock early; the menu bar shows it as locked when that happens.
+With admin prompts turned on, the same goes for macOS administrator dialogs: any app can do what an administrator password would let it, without you seeing a window. Leave it off unless you need it. Password managers' approvals are separate and still ask each time. Homebrew deliberately resets sudo's approval, so a `brew` command can end an unlock early; the menu bar shows it as locked when that happens.
 
 ## Build from source
 

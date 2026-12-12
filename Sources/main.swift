@@ -167,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         state = SudoState.read()
         let header = NSMenuItem(title: state.unlocked
-            ? "sudo unlocked until \(state.until.formatted(date: .omitted, time: .shortened))"
+            ? "sudo unlocked until \(state.until.formatted(date: .omitted, time: .shortened))" + (adminPromptsOn ? ", admin prompts too" : "")
             : "sudo locked", action: nil, keyEquivalent: "")
         header.image = symbol(state.unlocked ? unlockedSymbol : lockedSymbol, "")
         header.isEnabled = false
@@ -188,6 +188,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             setup.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
             menu.addItem(setup)
         }
+        let admin = NSMenuItem(title: "Also Approve Admin Prompts", action: #selector(toggleAdmin), keyEquivalent: "")
+        admin.target = self
+        admin.state = adminPromptsOn ? .on : .off
+        admin.toolTip = "While sudo is unlocked, macOS administrator dialogs (installers, \"Allow administrator access for …\", System Settings' lock) are approved too. Restored when sudo locks."
+        admin.isEnabled = FileManager.default.fileExists(atPath: "/usr/local/libexec/sudo-unlock-admin") && !busy
+        menu.addItem(admin)
         let login = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -206,11 +212,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func run(_ sender: NSMenuItem) {
-        guard let arg = sender.representedObject as? String, !busy else { return }
+        let args = (sender.representedObject as? [String]) ?? (sender.representedObject as? String).map { [$0] }
+        guard let args, !busy else { return }
         busy = true
         let process = Process()
         process.executableURL = URL(fileURLWithPath: cli)
-        process.arguments = [arg]
+        process.arguments = args
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
@@ -218,6 +225,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async { self?.busy = false; self?.refresh(animated: true) }
         }
         do { try process.run() } catch { busy = false }
+    }
+
+    private var adminPromptsOn: Bool {
+        let base = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
+        let text = (try? String(contentsOf: base.appendingPathComponent("sudo-unlock/config"), encoding: .utf8)) ?? ""
+        return text.split(separator: "\n").contains("admin_prompts=on")
+    }
+
+    @objc private func toggleAdmin() {
+        let item = NSMenuItem()
+        item.representedObject = ["admin-prompts", adminPromptsOn ? "off" : "on"]
+        run(item)
     }
 
     @objc private func runSetup() {

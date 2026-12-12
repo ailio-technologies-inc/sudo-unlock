@@ -12,7 +12,7 @@ for arch in arm64 x86_64; do
 done
 lipo -create build/obj/sudo-unlock-arm64 build/obj/sudo-unlock-x86_64 -output "$app/Contents/MacOS/sudo-unlock-menu"
 
-install -m 755 bin/sudo-unlock bin/sudo-unlock-askpass "$app/Contents/Resources/"
+install -m 755 bin/sudo-unlock bin/sudo-unlock-askpass bin/sudo-unlock-admin "$app/Contents/Resources/"
 sed -i '' "s/^VERSION=.*/VERSION=$version/" "$app/Contents/Resources/sudo-unlock"
 cp assets/AppIcon.icns "$app/Contents/Resources/"
 

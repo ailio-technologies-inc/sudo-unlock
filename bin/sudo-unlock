@@ -4,7 +4,7 @@
 emulate -L zsh
 setopt no_unset pipe_fail
 
-VERSION=0.1.0
+VERSION=0.2.0
 self=${0:A}
 here=${self:h}
 state=${XDG_CACHE_HOME:-$HOME/.cache}/sudo-unlock
@@ -12,23 +12,32 @@ pidf=$state/pid
 untilf=$state/until
 rule=/etc/sudoers.d/sudo-unlock
 pam=/etc/pam.d/sudo_local
+helper=/usr/local/libexec/sudo-unlock-admin
+guard=/Library/LaunchDaemons/com.ailio.sudo-unlock.admin-guard.plist
+config=${XDG_CONFIG_HOME:-$HOME/.config}/sudo-unlock/config
 
 usage() {
   cat <<EOF
 usage: sudo-unlock [DURATION]     unlock sudo, e.g. 30m, 1h, 4h, today (default 1h)
        sudo-unlock status [--json]
        sudo-unlock lock           lock now (also: sudo-lock)
+       sudo-unlock admin-prompts [on|off]
+                                  also approve macOS admin dialogs while unlocked (off by default)
        sudo-unlock setup          one-time setup: sudo rule and Touch ID for sudo
        sudo-unlock unsetup        remove the sudo rule
        sudo-unlock version
 EOF
 }
 
+admin_on() { [[ -f $config ]] && grep -qx 'admin_prompts=on' $config; }
+
 running() { [[ -f $pidf ]] && kill -0 $(<$pidf) 2>/dev/null; }
 
 lock() {
   running && kill $(<$pidf) 2>/dev/null
   rm -f $pidf $untilf
+  # If sudo is already gone the admin guard daemon restores the admin rights within seconds.
+  [[ -x $helper ]] && sudo -n $helper revoke >/dev/null 2>&1
   sudo -K
   echo "sudo locked: Touch ID needed again."
 }
@@ -37,9 +46,9 @@ status() {
   local on=false end=0
   if running && sudo -n true 2>/dev/null; then on=true; end=$(<$untilf); fi
   if [[ ${1:-} == --json ]]; then
-    local setup=false; [[ -f $rule ]] && setup=true
-    print -r -- "{\"unlocked\":$on,\"until\":$end,\"setup\":$setup}"
-  elif $on; then echo "sudo unlocked until $(date -r $end '+%H:%M')"
+    local setup=false admin=false; [[ -f $rule ]] && setup=true; admin_on && admin=true
+    print -r -- "{\"unlocked\":$on,\"until\":$end,\"setup\":$setup,\"adminPrompts\":$admin}"
+  elif $on; then echo "sudo unlocked until $(date -r $end '+%H:%M')$(admin_on && echo ', admin prompts too')"
   else echo "sudo locked"; fi
 }
 
@@ -71,12 +80,54 @@ EOF
     sudo chmod 444 $pam
     echo "✓ Touch ID for sudo turned on ($pam)"
   fi
+  install_guard
   echo "Done. Try: sudo-unlock 30m"
+}
+
+# The root-owned helper and the LaunchDaemon that restores admin rights once an unlock ends.
+install_guard() {
+  sudo install -d -m 755 -o root -g wheel ${helper:h}
+  sudo install -m 755 -o root -g wheel $here/sudo-unlock-admin $helper
+  local tmp=$(mktemp)
+  cat > $tmp <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.ailio.sudo-unlock.admin-guard</string>
+  <key>ProgramArguments</key><array><string>$helper</string><string>check</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>15</integer>
+  <key>WatchPaths</key><array><string>$state</string></array>
+</dict></plist>
+EOF
+  mkdir -p $state
+  sudo install -m 644 -o root -g wheel $tmp $guard && rm -f $tmp
+  sudo launchctl bootout system/com.ailio.sudo-unlock.admin-guard 2>/dev/null
+  sudo launchctl bootstrap system $guard
+  echo "✓ admin-prompt guard installed (off until you turn on: sudo-unlock admin-prompts on)"
+}
+
+admin_prompts() {
+  case ${1:-status} in
+    on)
+      [[ -x $helper ]] || { echo "run 'sudo-unlock setup' first" >&2; exit 1; }
+      mkdir -p ${config:h}; print admin_prompts=on > $config
+      if running && sudo -n true 2>/dev/null; then sudo -n $helper grant $(id -un) $(<$untilf); fi
+      echo "admin prompts: approved while sudo is unlocked" ;;
+    off)
+      mkdir -p ${config:h}; print admin_prompts=off > $config
+      [[ -x $helper ]] && { sudo -n $helper revoke 2>/dev/null || echo "(the guard restores them within 15 s)"; }
+      echo "admin prompts: ask as normal" ;;
+    status) admin_on && echo "admin prompts: approved while sudo is unlocked" || echo "admin prompts: ask as normal" ;;
+    *) usage >&2; exit 1 ;;
+  esac
 }
 
 unsetup() {
   lock >/dev/null
-  sudo rm -f $rule && echo "✓ removed $rule (Touch ID for sudo left as it was)"
+  [[ -x $helper ]] && sudo $helper revoke
+  sudo launchctl bootout system/com.ailio.sudo-unlock.admin-guard 2>/dev/null
+  sudo rm -f $rule $guard $helper && echo "✓ removed the sudo rule and the admin-prompt guard (Touch ID for sudo left as it was)"
 }
 
 unlock() {
@@ -98,9 +149,11 @@ unlock() {
   fi
   running && kill $(<$pidf) 2>/dev/null
   print $end > $untilf
+  admin_on && [[ -x $helper ]] && { sudo -n $helper grant $(id -un) $end || echo "admin prompts: could not approve them" >&2; }
   # Keep the sudo timestamp fresh until $end, then drop it.
   nohup zsh -c "zmodload zsh/datetime
     while (( EPOCHSECONDS < $end )); do sudo -n -v 2>/dev/null || break; sleep 30; done
+    [[ -x '$helper' ]] && sudo -n '$helper' revoke
     sudo -K; rm -f '$pidf' '$untilf'" >/dev/null 2>&1 &!
   print $! > $pidf
   echo "sudo unlocked until $(date -r $end '+%H:%M'). Run 'sudo-unlock lock' to end it early."
@@ -112,6 +165,7 @@ case ${1:-1h} in
   lock) lock ;;
   status) status ${2:-} ;;
   setup) setup ;;
+  admin-prompts) admin_prompts ${2:-} ;;
   unsetup) unsetup ;;
   version|--version|-v) echo "sudo-unlock $VERSION" ;;
   help|--help|-h) usage ;;
