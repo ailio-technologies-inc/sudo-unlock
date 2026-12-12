@@ -1,0 +1,4 @@
+#!/bin/zsh
+# Password fallback for sudo-unlock when there is no terminal (the menu bar app).
+# Only shown when Touch ID is cancelled or unavailable.
+osascript -e 'text returned of (display dialog "Enter your Mac password to unlock sudo." default answer "" with hidden answer with title "sudo-unlock" with icon caution)'

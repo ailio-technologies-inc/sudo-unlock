@@ -1,0 +1,119 @@
+#!/bin/zsh
+# sudo-unlock: one Touch ID, then sudo stops asking until the time you picked.
+# https://github.com/ailio-technologies-inc/sudo-unlock
+emulate -L zsh
+setopt no_unset pipe_fail
+
+VERSION=0.1.0
+self=${0:A}
+here=${self:h}
+state=${XDG_CACHE_HOME:-$HOME/.cache}/sudo-unlock
+pidf=$state/pid
+untilf=$state/until
+rule=/etc/sudoers.d/sudo-unlock
+pam=/etc/pam.d/sudo_local
+
+usage() {
+  cat <<EOF
+usage: sudo-unlock [DURATION]     unlock sudo, e.g. 30m, 1h, 4h, today (default 1h)
+       sudo-unlock status [--json]
+       sudo-unlock lock           lock now (also: sudo-lock)
+       sudo-unlock setup          one-time setup: sudo rule and Touch ID for sudo
+       sudo-unlock unsetup        remove the sudo rule
+       sudo-unlock version
+EOF
+}
+
+running() { [[ -f $pidf ]] && kill -0 $(<$pidf) 2>/dev/null; }
+
+lock() {
+  running && kill $(<$pidf) 2>/dev/null
+  rm -f $pidf $untilf
+  sudo -K
+  echo "sudo locked: Touch ID needed again."
+}
+
+status() {
+  local on=false end=0
+  if running && sudo -n true 2>/dev/null; then on=true; end=$(<$untilf); fi
+  if [[ ${1:-} == --json ]]; then
+    local setup=false; [[ -f $rule ]] && setup=true
+    print -r -- "{\"unlocked\":$on,\"until\":$end,\"setup\":$setup}"
+  elif $on; then echo "sudo unlocked until $(date -r $end '+%H:%M')"
+  else echo "sudo locked"; fi
+}
+
+setup() {
+  [[ -t 0 ]] || { echo "run setup in a terminal" >&2; exit 1; }
+  echo "sudo-unlock setup: Touch ID or your password, once."
+  sudo -v || exit 1
+  local tmp=$(mktemp)
+  cat > $tmp <<'EOF'
+# Installed by sudo-unlock (https://github.com/ailio-technologies-inc/sudo-unlock).
+# One sudo authentication counts for every terminal, so an unlock reaches every
+# shell and agent, not only the window it was started in. Remove with: sudo-unlock unsetup
+Defaults timestamp_type=global
+EOF
+  sudo visudo -cqf $tmp || { echo "sudo rule failed to validate; nothing changed" >&2; rm -f $tmp; exit 1; }
+  sudo install -m 0440 -o root -g wheel $tmp $rule && rm -f $tmp
+  echo "✓ sudo rule installed ($rule)"
+
+  if grep -qE '^[[:space:]]*auth[[:space:]].*pam_tid\.so' $pam 2>/dev/null; then
+    echo "✓ Touch ID for sudo already on"
+  else
+    local reattach="" p
+    for p in /opt/homebrew/lib/pam/pam_reattach.so /usr/local/lib/pam/pam_reattach.so; do
+      [[ -f $p ]] && reattach="auth       optional       $p ignore_ssh" && break
+    done
+    [[ -f $pam ]] && sudo cp $pam $pam.sudo-unlock.bak
+    printf '%s\n' "# sudo_local: survives macOS updates. Touch ID for sudo (added by sudo-unlock)." \
+      ${reattach:+"$reattach"} "auth       sufficient     pam_tid.so" | sudo tee $pam >/dev/null
+    sudo chmod 444 $pam
+    echo "✓ Touch ID for sudo turned on ($pam)"
+  fi
+  echo "Done. Try: sudo-unlock 30m"
+}
+
+unsetup() {
+  lock >/dev/null
+  sudo rm -f $rule && echo "✓ removed $rule (Touch ID for sudo left as it was)"
+}
+
+unlock() {
+  local end
+  case $1 in
+    today) end=$(date -j -f '%H:%M:%S' 23:59:59 +%s) ;;
+    <->m) end=$(( EPOCHSECONDS + ${1%m} * 60 )) ;;
+    <->h) end=$(( EPOCHSECONDS + ${1%h} * 3600 )) ;;
+    *) usage >&2; exit 1 ;;
+  esac
+  [[ -f $rule ]] || echo "note: run 'sudo-unlock setup' once so the unlock covers every terminal" >&2
+  mkdir -p $state
+  if [[ -t 0 ]]; then
+    sudo -v || exit 1
+  else
+    # No terminal (the menu bar app): Touch ID first. macOS skips Touch ID in sudo's askpass
+    # mode, so the password dialog is only a fallback for when Touch ID is cancelled or unavailable.
+    sudo -v </dev/null 2>/dev/null || SUDO_ASKPASS=$here/sudo-unlock-askpass sudo -A -v || exit 1
+  fi
+  running && kill $(<$pidf) 2>/dev/null
+  print $end > $untilf
+  # Keep the sudo timestamp fresh until $end, then drop it.
+  nohup zsh -c "zmodload zsh/datetime
+    while (( EPOCHSECONDS < $end )); do sudo -n -v 2>/dev/null || break; sleep 30; done
+    sudo -K; rm -f '$pidf' '$untilf'" >/dev/null 2>&1 &!
+  print $! > $pidf
+  echo "sudo unlocked until $(date -r $end '+%H:%M'). Run 'sudo-unlock lock' to end it early."
+}
+
+zmodload zsh/datetime
+[[ ${self:t} == sudo-lock || ${0:t} == sudo-lock ]] && { lock; exit; }
+case ${1:-1h} in
+  lock) lock ;;
+  status) status ${2:-} ;;
+  setup) setup ;;
+  unsetup) unsetup ;;
+  version|--version|-v) echo "sudo-unlock $VERSION" ;;
+  help|--help|-h) usage ;;
+  *) unlock $1 ;;
+esac

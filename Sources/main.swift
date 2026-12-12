@@ -1,0 +1,243 @@
+// sudo-unlock menu bar app: shows whether sudo is unlocked and for how long, and unlocks or locks it.
+// The bundled `sudo-unlock` script does the work; this app only reads its state and runs it.
+import AppKit
+import ServiceManagement
+
+private let symbolConfig = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular, scale: .medium)
+private let lockedSymbol = "lock.shield"
+private let unlockedSymbol = "shield.slash"
+
+private func symbol(_ name: String, _ description: String) -> NSImage {
+    let image = NSImage(systemSymbolName: name, accessibilityDescription: description)!
+        .withSymbolConfiguration(symbolConfig)!
+    image.isTemplate = true
+    return image
+}
+
+struct SudoState: Equatable {
+    var unlocked = false
+    var until = Date.distantPast
+
+    static let dir: URL = {
+        let base = ProcessInfo.processInfo.environment["XDG_CACHE_HOME"]
+            .map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache")
+        return base.appendingPathComponent("sudo-unlock")
+    }()
+
+    static func read() -> SudoState {
+        func number(_ file: String) -> Int? {
+            (try? String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8))
+                .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+        guard let pid = number("pid"), let end = number("until"), kill(pid_t(pid), 0) == 0 else { return SudoState() }
+        let until = Date(timeIntervalSince1970: TimeInterval(end))
+        return until > Date() ? SudoState(unlocked: true, until: until) : SudoState()
+    }
+
+    var remaining: String {
+        let minutes = max(0, Int((until.timeIntervalSinceNow / 60).rounded(.up)))
+        return minutes >= 60 ? String(format: "%d:%02d", minutes / 60, minutes % 60) : "\(minutes)m"
+    }
+}
+
+/// The status item's content: a symbol that morphs between states and a time label that fades in and out.
+final class StatusView: NSView {
+    let icon = NSImageView()
+    let label = NSTextField(labelWithString: "")
+    private(set) var unlocked = false
+    private let iconWidth: CGFloat = 20
+    private let gap: CGFloat = 1
+    private let pad: CGFloat = 4
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        icon.imageScaling = .scaleNone
+        icon.image = symbol(lockedSymbol, "sudo locked")
+        label.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        label.alphaValue = 0
+        addSubview(icon)
+        addSubview(label)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil } // clicks go to the status button
+
+    private var textWidth: CGFloat { ceil(label.attributedStringValue.size().width) + 6 }
+
+    var naturalWidth: CGFloat {
+        unlocked ? pad + iconWidth + gap + textWidth + pad : pad + iconWidth + pad
+    }
+
+    override func layout() {
+        super.layout()
+        icon.frame = NSRect(x: pad, y: 0, width: iconWidth, height: bounds.height)
+        let height = label.intrinsicContentSize.height
+        label.frame = NSRect(x: pad + iconWidth + gap, y: (bounds.height - height) / 2, width: textWidth, height: height)
+    }
+
+    func show(_ state: SudoState, animated: Bool) {
+        label.stringValue = state.unlocked ? state.remaining : label.stringValue
+        guard state.unlocked != unlocked else { needsLayout = true; return }
+        unlocked = state.unlocked
+        let image = symbol(unlocked ? unlockedSymbol : lockedSymbol, unlocked ? "sudo unlocked" : "sudo locked")
+        if animated {
+            if #available(macOS 15, *) {
+                icon.setSymbolImage(image, contentTransition: .replace.magic(fallback: .replace.downUp))
+            } else {
+                icon.setSymbolImage(image, contentTransition: .replace.downUp)
+            }
+            if unlocked, #available(macOS 15, *) { icon.addSymbolEffect(.bounce, options: .nonRepeating) }
+        } else {
+            icon.image = image
+        }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = animated ? 0.25 : 0
+            label.animator().alphaValue = unlocked ? 1 : 0
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let item = NSStatusBar.system.statusItem(withLength: 30)
+    private let view = StatusView()
+    private var state = SudoState()
+    private var timer: Timer?
+    private var widthTimer: Timer?
+    private var busy = false
+    private var watcher: DispatchSourceFileSystemObject?
+
+    private var cli: String { Bundle.main.path(forResource: "sudo-unlock", ofType: nil)! }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard let button = item.button else { return }
+        view.frame = button.bounds
+        view.autoresizingMask = [.width, .height]
+        button.addSubview(view)
+        button.setAccessibilityLabel("sudo-unlock")
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        refresh(animated: false)
+        watch()
+        if !UserDefaults.standard.bool(forKey: "didFirstLaunch") {
+            UserDefaults.standard.set(true, forKey: "didFirstLaunch")
+            try? SMAppService.mainApp.register() // open at login by default; the menu turns it off
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh(animated: true) }
+    }
+
+    /// React the moment the CLI writes or removes its state files, whoever ran it.
+    private func watch() {
+        try? FileManager.default.createDirectory(at: SudoState.dir, withIntermediateDirectories: true)
+        let fd = open(SudoState.dir.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
+        source.setEventHandler { [weak self] in self?.refresh(animated: true) }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        watcher = source
+    }
+
+    private func refresh(animated: Bool) {
+        let new = SudoState.read()
+        let changed = new.unlocked != state.unlocked
+        state = new
+        view.show(new, animated: animated)
+        setWidth(view.naturalWidth, animated: animated && changed)
+    }
+
+    /// Status items can't animate their length, so step it over a few frames.
+    private func setWidth(_ target: CGFloat, animated: Bool) {
+        widthTimer?.invalidate()
+        let start = item.length
+        guard animated, abs(target - start) > 1 else { item.length = target; return }
+        let began = Date()
+        widthTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+            let p = min(1, Date().timeIntervalSince(began) / 0.22)
+            let eased = 1 - pow(1 - p, 3)
+            self?.item.length = start + (target - start) * eased
+            if p >= 1 { t.invalidate() }
+        }
+    }
+
+    // MARK: menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        state = SudoState.read()
+        let header = NSMenuItem(title: state.unlocked
+            ? "sudo unlocked until \(state.until.formatted(date: .omitted, time: .shortened))"
+            : "sudo locked", action: nil, keyEquivalent: "")
+        header.image = symbol(state.unlocked ? unlockedSymbol : lockedSymbol, "")
+        header.isEnabled = false
+        menu.addItem(header)
+        if state.unlocked {
+            menu.addItem(action("Lock Now", "lock", key: "l", symbol: "lock.fill"))
+        }
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: state.unlocked ? "Extend" : "Unlock for"))
+        menu.addItem(action("30 Minutes", "30m", symbol: "clock"))
+        menu.addItem(action("1 Hour", "1h", symbol: "clock"))
+        menu.addItem(action("4 Hours", "4h", symbol: "clock"))
+        menu.addItem(action("Until End of Day", "today", symbol: "moon"))
+        menu.addItem(.separator())
+        if !FileManager.default.fileExists(atPath: "/etc/sudoers.d/sudo-unlock") {
+            let setup = NSMenuItem(title: "Finish Setup…", action: #selector(runSetup), keyEquivalent: "")
+            setup.target = self
+            setup.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+            menu.addItem(setup)
+        }
+        let login = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
+        login.target = self
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(login)
+        let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+    }
+
+    private func action(_ title: String, _ arg: String, key: String = "", symbol name: String) -> NSMenuItem {
+        let mi = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: key)
+        mi.target = self
+        mi.representedObject = arg
+        mi.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        mi.isEnabled = !busy
+        return mi
+    }
+
+    @objc private func run(_ sender: NSMenuItem) {
+        guard let arg = sender.representedObject as? String, !busy else { return }
+        busy = true
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: cli)
+        process.arguments = [arg]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { [weak self] _ in
+            DispatchQueue.main.async { self?.busy = false; self?.refresh(animated: true) }
+        }
+        do { try process.run() } catch { busy = false }
+    }
+
+    @objc private func runSetup() {
+        let quoted = cli.replacingOccurrences(of: "'", with: "'\\''")
+        let script = "tell application \"Terminal\"\nactivate\ndo script \"'\(quoted)' setup\"\nend tell"
+        NSAppleScript(source: script)?.executeAndReturnError(nil)
+    }
+
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
+            else { try SMAppService.mainApp.register() }
+        } catch {
+            NSSound.beep()
+        }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
