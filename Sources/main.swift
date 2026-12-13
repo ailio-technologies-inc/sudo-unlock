@@ -41,10 +41,25 @@ struct SudoState: Equatable {
     }
 }
 
+/// The time beside the icon, drawn by hand. An NSTextField here re-dirtied itself every time the menu
+/// bar snapshotted the item (its updateLayer marks it for display, which asks for another snapshot),
+/// so the app redrew the item hundreds of times a second and kept a CPU core busy.
+final class TimeLabel: NSView {
+    var stringValue = "" { didSet { if stringValue != oldValue { needsDisplay = true } } }
+    var font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+    private var attributes: [NSAttributedString.Key: Any] { [.font: font, .foregroundColor: NSColor.labelColor] }
+    var textSize: NSSize { (stringValue as NSString).size(withAttributes: attributes) }
+    override var intrinsicContentSize: NSSize { textSize }
+    override func draw(_ dirtyRect: NSRect) {
+        let size = textSize
+        (stringValue as NSString).draw(at: NSPoint(x: 0, y: floor((bounds.height - size.height) / 2)), withAttributes: attributes)
+    }
+}
+
 /// The status item's content: a symbol that morphs between states and a time label that fades in and out.
 final class StatusView: NSView {
     let icon = NSImageView()
-    let label = NSTextField(labelWithString: "")
+    let label = TimeLabel()
     private(set) var unlocked = false
     private let iconWidth: CGFloat = 20
     private let gap: CGFloat = 1
@@ -63,22 +78,29 @@ final class StatusView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil } // clicks go to the status button
 
-    private var textWidth: CGFloat { ceil(label.attributedStringValue.size().width) + 6 }
+    private var textWidth: CGFloat { ceil(label.textSize.width) + 6 }
 
     var naturalWidth: CGFloat {
         unlocked ? pad + iconWidth + gap + textWidth + pad : pad + iconWidth + pad
     }
 
+    // Whole-pixel frames, set only when they change. The menu bar redraws a snapshot of this view for
+    // each display, and each snapshot runs layout(): a half-point frame that AppKit snaps to the
+    // pixel grid "changed" on every pass, marked the item dirty, and asked for the next snapshot,
+    // so the app redrew itself hundreds of times a second (a core's worth of CPU, all day).
     override func layout() {
         super.layout()
-        icon.frame = NSRect(x: pad, y: 0, width: iconWidth, height: bounds.height)
-        let height = label.intrinsicContentSize.height
-        label.frame = NSRect(x: pad + iconWidth + gap, y: (bounds.height - height) / 2, width: textWidth, height: height)
+        let height = ceil(label.intrinsicContentSize.height)
+        let iconFrame = NSRect(x: pad, y: 0, width: iconWidth, height: bounds.height).integral
+        let labelFrame = NSRect(x: pad + iconWidth + gap, y: floor((bounds.height - height) / 2), width: textWidth, height: height).integral
+        if icon.frame != iconFrame { icon.frame = iconFrame }
+        if label.frame != labelFrame { label.frame = labelFrame }
     }
 
     func show(_ state: SudoState, animated: Bool) {
-        label.stringValue = state.unlocked ? state.remaining : label.stringValue
-        guard state.unlocked != unlocked else { needsLayout = true; return }
+        let text = state.unlocked ? state.remaining : label.stringValue
+        if label.stringValue != text { label.stringValue = text; needsLayout = true }
+        guard state.unlocked != unlocked else { return }
         unlocked = state.unlocked
         let image = symbol(unlocked ? unlockedSymbol : lockedSymbol, unlocked ? "sudo unlocked" : "sudo locked")
         if animated {

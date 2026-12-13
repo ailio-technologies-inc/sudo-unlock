@@ -2,7 +2,7 @@
 
 > sudo-unlock is a macOS menu bar app and zsh command. One Touch ID approves sudo for a time you pick (30 minutes, an hour, four hours or until the end of the day) across every terminal and process running as the user, including coding agents, so a script or agent that calls sudo every few minutes doesn't trigger a fingerprint prompt each time. A shield in the menu bar shows whether sudo is unlocked and how long is left; "Lock Now" ends it.
 
-sudo-unlock is made by Ailio Technologies Inc. (https://ailio.ca) and is open source under MIT. Current version: 0.3.0. It needs macOS 14 or later.
+sudo-unlock is made by Ailio Technologies Inc. (https://ailio.ca) and is open source under MIT. Current version: 0.3.1. It needs macOS 14 or later.
 
 ## Set up for a user (agents: start here)
 
