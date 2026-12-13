@@ -2,7 +2,7 @@
 
 > sudo-unlock is a macOS menu bar app and zsh command. One Touch ID approves sudo for a time you pick (30 minutes, an hour, four hours or until the end of the day) across every terminal and process running as the user, including coding agents, so a script or agent that calls sudo every few minutes doesn't trigger a fingerprint prompt each time. A shield in the menu bar shows whether sudo is unlocked and how long is left; "Lock Now" ends it.
 
-sudo-unlock is made by Ailio Technologies Inc. (https://ailio.ca) and is open source under MIT. Current version: 0.2.0. It needs macOS 14 or later.
+sudo-unlock is made by Ailio Technologies Inc. (https://ailio.ca) and is open source under MIT. Current version: 0.3.0. It needs macOS 14 or later.
 
 ## Set up for a user (agents: start here)
 
@@ -101,8 +101,19 @@ Before it changes a right, sudo-unlock saves the right's definition. When the un
 - **`/etc/pam.d/sudo_local`** turns on Touch ID for sudo, if it isn't on already. If [pam-reattach](https://github.com/fabianishere/pam_reattach) is installed it's added too, so Touch ID also works inside tmux and other terminal multiplexers. The previous file is kept as `sudo_local.sudo-unlock.bak`.
 
 - **`/usr/local/libexec/sudo-unlock-admin`** and **`/Library/LaunchDaemons/com.ailio.sudo-unlock.admin-guard.plist`**: the guard for the optional admin-dialog approvals above. It does nothing unless you turn them on.
+- **`/etc/sudoers.d/zz-sudo-unlock-timeout`**, only on a Mac whose sudo policy keeps no approval, and only if you say yes. See below.
 
-`sudo-unlock unsetup` restores any approved rights, removes the sudoers rule and the guard, and leaves Touch ID as it is.
+`sudo-unlock unsetup` restores any approved rights, removes the sudoers rules and the guard, and leaves Touch ID as it is.
+
+### Managed Macs that make sudo ask every time
+
+Some company Macs set `Defaults timestamp_timeout=0`. Jamf, for one, installs it as `/etc/sudoers.d/sudo_timeout`. sudo then forgets each approval as soon as it's given, so every `sudo` asks again, and an unlock locks again the moment it starts.
+
+`sudo-unlock setup` checks for this first. If the setting that wins is 0, it names the file and asks before changing anything. Say yes and it adds `/etc/sudoers.d/zz-sudo-unlock-timeout` with `Defaults timestamp_timeout=5`, macOS's usual default. sudoers reads that folder in name order and the last setting wins, so this file is named to come after the policy's. It's checked with `visudo` and installed in a single `sudo` call, so you approve once. After that, unlocks hold, and the rest of setup doesn't ask again for each step. Say no and nothing changes.
+
+The menu bar shows **Unlocks Can't Hold Here: Fix…** while this applies. It opens the same setup in Terminal. `sudo-unlock 1h` also says so instead of starting an unlock that can't last.
+
+Whoever manages the Mac set that policy on purpose. Check that you're allowed to change it before you say yes. Your device management may put its file back or report the change.
 
 ## How it works
 
