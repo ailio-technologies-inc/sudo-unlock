@@ -1,15 +1,17 @@
 #!/bin/zsh
-# sudo-unlock-admin: the optional "also approve admin prompts" part of sudo-unlock.
+# sudo-unlock-admin: the root-owned guard for an active sudo unlock and optional admin-prompt approvals.
 #
-# Installed root-owned at /usr/local/libexec/sudo-unlock-admin by `sudo-unlock setup`, and run only as root:
-#   grant <user> <epoch>   while sudo is unlocked: let the rights below through without a dialog until <epoch>
-#   revoke                 put every right back exactly as it was
+# Installed at /usr/local/libexec/sudo-unlock-admin by `sudo-unlock setup`, and run only as root:
+#   start <user> <epoch>   add a temporary NOPASSWD rule for that user until <epoch>
+#   grant <user> <epoch>   let the admin rights below through without a dialog until <epoch>
+#   revoke-admin           restore only the admin rights, leaving an active sudo unlock alone
+#   revoke                 remove the sudo rule and put every admin right back exactly as it was
 #   check                  run by the LaunchDaemon (at boot, every 15 s and when the user's state changes):
 #                          revoke once the unlock has ended, however it ended
 #
-# The original definition of each right is saved before it is changed and written back on revoke, so a
-# right is never left open: if the user's unlock is not running (lock, expiry, Homebrew resetting sudo,
-# logout, crash, reboot) or the deadline set at grant time has passed, `check` restores it.
+# The original definition of each admin right is saved before it is changed and written back on revoke. The
+# sudo rule and those rights never outlive the user's unlock: lock, expiry, logout, crash or reboot makes
+# `check` restore them. The fixed rule path and rights list live in this root-owned file.
 emulate -L zsh
 setopt no_unset extended_glob
 zmodload zsh/datetime
@@ -26,18 +28,57 @@ RIGHTS=(
 )
 db=/var/db/sudo-unlock
 backup=$db/backup
+active_rule=/etc/sudoers.d/zz-sudo-unlock-active
 
 (( EUID == 0 )) || { echo "sudo-unlock-admin must run as root" >&2; exit 1; }
 
-revoke() {
-  [[ -d $backup ]] || return 0
+revoke_admin() {
   local f r failed=0
   for f in $backup/*.plist(N); do
     r=${${f:t}%.plist}
     if security authorizationdb write $r < $f >/dev/null 2>&1; then rm -f $f; else failed=1; echo "could not restore $r" >&2; fi
   done
-  (( failed )) || rm -rf $db/granted $db/deadline $db/user $backup
+  (( failed )) || rm -rf $db/granted $backup
   return $failed
+}
+
+revoke() {
+  local failed=0
+  revoke_admin || failed=1
+  rm -f $active_rule || { failed=1; echo "could not remove $active_rule" >&2; }
+  (( failed )) || rm -f $db/deadline $db/user
+  return $failed
+}
+
+start() {
+  local user=$1 deadline=$2 tmp
+  [[ $user == [a-zA-Z0-9._-]## && $deadline == <-> ]] || { echo "usage: start <user> <epoch>" >&2; exit 2; }
+  id -u $user >/dev/null 2>&1 || { echo "no such user: $user" >&2; exit 2; }
+  (( deadline > EPOCHSECONDS )) || { echo "the unlock deadline has already passed" >&2; exit 2; }
+
+  # A new unlock replaces every part of the previous one, including its admin rights.
+  revoke || return 1
+  mkdir -p -m 700 $db || return 1
+  chmod 700 $db || return 1
+  tmp=$(mktemp $db/sudo-rule.XXXXXX) || return 1
+  {
+    print -r -- '# Active only while sudo-unlock is running; its root-owned guard removes this file.'
+    print -r -- "$user ALL=(ALL) NOPASSWD: ALL"
+  } > $tmp
+  if ! visudo -cqf $tmp; then
+    echo "the temporary sudo rule failed to validate; nothing changed" >&2
+    rm -f $tmp
+    return 1
+  fi
+  # State goes in first, so the guard never mistakes a new rule for an orphaned one.
+  print -r -- $user > $db/user
+  print -r -- $deadline > $db/deadline
+  if ! install -m 0440 -o root -g wheel $tmp $active_rule; then
+    echo "could not install $active_rule" >&2
+    rm -f $tmp $db/deadline $db/user
+    return 1
+  fi
+  rm -f $tmp
 }
 
 grant() {
@@ -71,16 +112,18 @@ user_unlock_active() {
 }
 
 check() {
-  [[ -f $db/granted || -d $backup ]] || return 0
+  [[ -f $active_rule || -f $db/granted || -d $backup ]] || return 0
   local deadline=0
   [[ -f $db/deadline ]] && deadline=$(<$db/deadline)
   if [[ $deadline != <-> ]] || (( EPOCHSECONDS >= deadline )) || ! user_unlock_active; then revoke; fi
 }
 
 case ${1:-} in
+  start) start ${2:-} ${3:-} ;;
   grant) grant ${2:-} ${3:-} ;;
+  revoke-admin) revoke_admin ;;
   revoke) revoke ;;
   check) check ;;
   status) [[ -f $db/granted ]] && echo "admin prompts approved until $(date -r $(<$db/deadline) '+%H:%M')" || echo "admin prompts ask as normal" ;;
-  *) echo "usage: sudo-unlock-admin grant <user> <epoch> | revoke | check | status" >&2; exit 2 ;;
+  *) echo "usage: sudo-unlock-admin start|grant <user> <epoch> | revoke-admin | revoke | check | status" >&2; exit 2 ;;
 esac

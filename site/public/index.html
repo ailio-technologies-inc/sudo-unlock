@@ -20,7 +20,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="https://sudo-unlock.ailio.dev/">
 <link rel="alternate" type="text/markdown" href="/llms.txt" title="llms.txt">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","@id":"https://sudo-unlock.ailio.dev/#app","name":"sudo-unlock","url":"https://sudo-unlock.ailio.dev/","description":"A macOS menu bar app and zsh command: one Touch ID unlocks sudo for 30 minutes, an hour, four hours or until the end of the day, across every terminal and agent running as you.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 14 or later","license":"https://opensource.org/licenses/MIT","image":"https://sudo-unlock.ailio.dev/share.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://ailio.ca/#organization"},"isPartOf":{"@id":"https://ailio.dev/#website"},"sameAs":["https://github.com/ailio-technologies-inc/sudo-unlock"],"softwareVersion":"0.3.1","downloadUrl":"https://github.com/ailio-technologies-inc/sudo-unlock"},{"@type":"SoftwareSourceCode","name":"sudo-unlock","codeRepository":"https://github.com/ailio-technologies-inc/sudo-unlock","programmingLanguage":["Swift","Zsh"],"license":"https://opensource.org/licenses/MIT","targetProduct":{"@id":"https://sudo-unlock.ailio.dev/#app"},"author":{"@id":"https://ailio.ca/#organization"}},{"@type":"Organization","@id":"https://ailio.ca/#organization","name":"Ailio Technologies Inc.","url":"https://ailio.ca/","sameAs":["https://github.com/ailio-technologies-inc"]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","@id":"https://sudo-unlock.ailio.dev/#app","name":"sudo-unlock","url":"https://sudo-unlock.ailio.dev/","description":"A macOS menu bar app and zsh command: one Touch ID unlocks sudo for 30 minutes, an hour, four hours or until the end of the day, across every terminal and agent running as you.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 14 or later","license":"https://opensource.org/licenses/MIT","image":"https://sudo-unlock.ailio.dev/share.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://ailio.ca/#organization"},"isPartOf":{"@id":"https://ailio.dev/#website"},"sameAs":["https://github.com/ailio-technologies-inc/sudo-unlock"],"softwareVersion":"0.4.0","downloadUrl":"https://github.com/ailio-technologies-inc/sudo-unlock"},{"@type":"SoftwareSourceCode","name":"sudo-unlock","codeRepository":"https://github.com/ailio-technologies-inc/sudo-unlock","programmingLanguage":["Swift","Zsh"],"license":"https://opensource.org/licenses/MIT","targetProduct":{"@id":"https://sudo-unlock.ailio.dev/#app"},"author":{"@id":"https://ailio.ca/#organization"}},{"@type":"Organization","@id":"https://ailio.ca/#organization","name":"Ailio Technologies Inc.","url":"https://ailio.ca/","sameAs":["https://github.com/ailio-technologies-inc"]}]}</script>
 <meta name="site-kind" content="software">
 <meta name="page-type" content="software">
 <link rel="stylesheet" href="fonts/fonts.css">
@@ -97,7 +97,7 @@
             <span class="p">$</span> sudo whoami <span class="dim"># no Touch ID prompt</span><br>
             <span class="ok">root</span>
           </div>
-          <div class="ly-piece pc-badge pc-at-badge"><img class="mark" src="img/icon.png" alt="" width="40" height="40"><span>sudo-unlock<small>v0.3.0 · MIT · macOS 14+</small></span></div>
+          <div class="ly-piece pc-badge pc-at-badge"><img class="mark" src="img/icon.png" alt="" width="40" height="40"><span>sudo-unlock<small>v0.4.0 · MIT · macOS 14+</small></span></div>
         </div>
       </div>
     </div></div>
@@ -116,8 +116,8 @@
           <p>sudo normally remembers an approval per terminal window, so an unlock in one window would do nothing for an agent in another. Setup adds <code>Defaults timestamp_type=global</code>, so one approval counts for every process running as you.</p>
         </div>
         <div class="feat span-6">
-          <h3>A loop keeps the approval fresh</h3>
-          <p>An unlock runs <code>sudo -v</code> once, which shows the Touch ID prompt. A background loop then runs <code>sudo -n -v</code> every 30 seconds. When your time is up it runs <code>sudo -K</code>, and sudo asks again. Nothing runs as root and no password is stored.</p>
+          <h3>A guard holds the unlock</h3>
+          <p>An unlock runs <code>sudo -v</code> once. A root-owned guard then installs a temporary sudo rule for your user, checked with <code>visudo</code>. It survives Homebrew running <code>sudo -K</code>, and the guard removes it when you lock, time runs out, the loop crashes or the Mac restarts. No password is stored.</p>
         </div>
         <div class="feat span-6">
           <h3>The menu bar and the command agree</h3>
@@ -193,7 +193,7 @@
           </div>
           <div class="feat">
             <h3>A root-owned guard</h3>
-            <p>A root-owned guard checks at startup, every 15 seconds and whenever the unlock changes. The rights come back however the unlock ends: you lock it, the time runs out, Homebrew resets sudo, you log out, the app crashes or the Mac restarts. The list of rights is fixed in the guard, so nothing running as you can add to it.</p>
+            <p>A root-owned guard checks at startup, every 15 seconds and whenever the unlock changes. The rights come back however the unlock ends: you lock it, the time runs out, you log out, the app crashes or the Mac restarts. The list of rights is fixed in the guard, so nothing running as you can add to it.</p>
           </div>
         </div>
       </div>
@@ -234,7 +234,6 @@
         <ul class="span-7 start-6 caveats">
           <li><b>Admin prompts</b> With them turned on, any app can do what an administrator password would let it, without you seeing a window. Leave it off unless you need it.</li>
           <li><b>While locked</b> Because of the global rule, a normal sudo approval lasts its usual 5 minutes in every window, not only the one you approved it in.</li>
-          <li><b>Homebrew</b> Homebrew resets sudo&#39;s approval on purpose, so a <code>brew</code> command can end an unlock early. The menu bar then shows it as locked.</li>
           <li><b>Password managers</b> Their approvals are separate and still ask each time.</li>
           <li><b>No Touch ID</b> If you cancel Touch ID, or it isn&#39;t available (lid closed, say), the menu bar app falls back to a password dialog.</li>
         </ul>

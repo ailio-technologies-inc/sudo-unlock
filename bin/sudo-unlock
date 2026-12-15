@@ -4,7 +4,7 @@
 emulate -L zsh
 setopt no_unset pipe_fail
 
-VERSION=0.3.1
+VERSION=0.4.0
 self=${0:A}
 here=${self:h}
 state=${XDG_CACHE_HOME:-$HOME/.cache}/sudo-unlock
@@ -170,7 +170,7 @@ admin_prompts() {
       echo "admin prompts: approved while sudo is unlocked" ;;
     off)
       mkdir -p ${config:h}; print admin_prompts=off > $config
-      [[ -x $helper ]] && { sudo -n $helper revoke 2>/dev/null || echo "(the guard restores them within 15 s)"; }
+      [[ -x $helper ]] && { sudo -n $helper revoke-admin 2>/dev/null || echo "(the guard restores them within 15 s)"; }
       echo "admin prompts: ask as normal" ;;
     status) admin_on && echo "admin prompts: approved while sudo is unlocked" || echo "admin prompts: ask as normal" ;;
     *) usage >&2; exit 1 ;;
@@ -185,7 +185,7 @@ unsetup() {
 }
 
 unlock() {
-  local end
+  local end worker
   case $1 in
     today) end=$(date -j -f '%H:%M:%S' 23:59:59 +%s) ;;
     <->m) end=$(( EPOCHSECONDS + ${1%m} * 60 )) ;;
@@ -209,15 +209,35 @@ unlock() {
     echo "Run 'sudo-unlock setup' to add a rule that lets it hold, if this Mac's policy allows that." >&2
     exit 1
   fi
+  # An app upgrade replaces the old helper with the same approval, without making the user rerun setup.
+  if [[ -f $rule ]]; then
+    if [[ ! -x $helper ]] || ! grep -q '^start()' $helper 2>/dev/null; then
+      install_guard >/dev/null || { echo "could not update the unlock guard; run 'sudo-unlock setup'" >&2; exit 1; }
+    fi
+  fi
+
   running && kill $(<$pidf) 2>/dev/null
   print $end > $untilf
-  admin_on && [[ -x $helper ]] && { sudo -n $helper grant $(id -un) $end || echo "admin prompts: could not approve them" >&2; }
-  # Keep the sudo timestamp fresh until $end, then drop it.
+  # Keep the state and timestamp alive until $end, then remove the temporary rule and drop the timestamp.
   nohup zsh -c "zmodload zsh/datetime
     while (( EPOCHSECONDS < $end )); do sudo -n -v 2>/dev/null || break; sleep 30; done
     [[ -x '$helper' ]] && sudo -n '$helper' revoke
     sudo -K; rm -f '$pidf' '$untilf'" >/dev/null 2>&1 &!
-  print $! > $pidf
+  worker=$!
+  print $worker > $pidf
+
+  # Unlike sudo's timestamp, this root-guarded rule survives Homebrew and other tools running sudo -K.
+  if [[ -x $helper ]] && grep -q '^start()' $helper 2>/dev/null; then
+    if ! sudo -n $helper start $(id -un) $end; then
+      kill $worker 2>/dev/null
+      sudo -n $helper revoke >/dev/null 2>&1
+      rm -f $pidf $untilf
+      sudo -K
+      echo "could not start the guarded unlock" >&2
+      exit 1
+    fi
+  fi
+  admin_on && [[ -x $helper ]] && { sudo -n $helper grant $(id -un) $end || echo "admin prompts: could not approve them" >&2; }
   echo "sudo unlocked until $(date -r $end '+%H:%M'). Run 'sudo-unlock lock' to end it early."
 }
 
