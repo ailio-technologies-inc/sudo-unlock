@@ -1,0 +1,8 @@
+# Xcode and Swift come from macOS; mise provides one consistent check entry point.
+[tasks.build]
+description = "Build the unsigned app without publishing it"
+run = "sh scripts/build.sh"
+
+[tasks.check]
+description = "Build the app and validate the site"
+run = ["sh scripts/build.sh", "node site/check.mjs", "sh site/llms-full.sh --check"]
