@@ -39,6 +39,14 @@ struct SudoState: Equatable {
         let minutes = max(0, Int((until.timeIntervalSinceNow / 60).rounded(.up)))
         return minutes >= 60 ? String(format: "%d:%02d", minutes / 60, minutes % 60) : "\(minutes)m"
     }
+
+    var remainingLong: String {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute]
+        formatter.unitsStyle = .abbreviated
+        formatter.maximumUnitCount = 2
+        return formatter.string(from: max(0, until.timeIntervalSinceNow)) ?? ""
+    }
 }
 
 /// The time beside the icon, drawn by hand. An NSTextField here re-dirtied itself every time the menu
@@ -188,26 +196,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         state = SudoState.read()
-        let header = NSMenuItem(title: state.unlocked
-            ? "sudo unlocked until \(state.until.formatted(date: .omitted, time: .shortened))" + (adminPromptsOn ? ", admin prompts too" : "")
-            : "sudo locked", action: nil, keyEquivalent: "")
-        header.image = symbol(state.unlocked ? unlockedSymbol : lockedSymbol, "")
+        let header = NSMenuItem()
+        header.view = StatusMenuHeader(unlocked: state.unlocked, subtitle: state.unlocked
+            ? "Until \(state.until.formatted(date: .omitted, time: .shortened)) · \(state.remainingLong) left"
+            : "Touch ID once, then stay unlocked")
         header.isEnabled = false
         menu.addItem(header)
         if state.unlocked {
-            menu.addItem(action("Lock Now", "lock", key: "l", symbol: "lock.fill"))
+            menu.addItem(action("Lock Now", "lock", key: "l", symbol: "lock.fill", detail: "Require Touch ID again", tint: .systemOrange))
         }
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: state.unlocked ? "Extend" : "Unlock for"))
-        menu.addItem(action("30 Minutes", "30m", symbol: "clock"))
-        menu.addItem(action("1 Hour", "1h", symbol: "clock"))
-        menu.addItem(action("4 Hours", "4h", symbol: "clock"))
-        menu.addItem(action("Until End of Day", "today", symbol: "moon"))
+        menu.addItem(action("30 Minutes", "30m", symbol: "timer", detail: "For a quick task"))
+        menu.addItem(action("1 Hour", "1h", symbol: "clock", detail: "For a focused session"))
+        menu.addItem(action("4 Hours", "4h", symbol: "hourglass", detail: "For a longer job"))
+        menu.addItem(action("Until End of Day", "today", symbol: "moon", detail: "Until 23:59 tonight"))
         menu.addItem(.separator())
         if !FileManager.default.fileExists(atPath: "/etc/sudoers.d/sudo-unlock") {
             let setup = NSMenuItem(title: "Finish Setup…", action: #selector(runSetup), keyEquivalent: "")
             setup.target = self
             setup.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+            style(setup, title: "Finish Setup…", detail: "Set up Touch ID and the unlock guard", symbol: "checklist", tint: .systemOrange)
             menu.addItem(setup)
         } else if !state.unlocked, let policy = zeroTimeoutPolicy() {
             // An unlock that holds proves the policy doesn't apply (an unreadable later rule may override it).
@@ -215,6 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             fix.target = self
             fix.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
             fix.toolTip = "\(policy) sets timestamp_timeout=0, so sudo asks for every command and an unlock locks again at once. Setup explains it and asks before adding a rule that lets one approval last 5 minutes."
+            style(fix, title: "Fix Unlock Policy…", detail: "Adjust this Mac's sudo timeout", symbol: "wrench.and.screwdriver", tint: .systemOrange)
             menu.addItem(fix)
         }
         let admin = NSMenuItem(title: "Also Approve Admin Prompts", action: #selector(toggleAdmin), keyEquivalent: "")
@@ -222,22 +232,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         admin.state = adminPromptsOn ? .on : .off
         admin.toolTip = "While sudo is unlocked, macOS administrator dialogs (installers, \"Allow administrator access for …\", System Settings' lock) are approved too. Restored when sudo locks."
         admin.isEnabled = FileManager.default.fileExists(atPath: "/usr/local/libexec/sudo-unlock-admin") && !busy
+        style(admin, title: "Also Approve Admin Prompts", detail: "Approve macOS admin dialogs too", symbol: "checkmark.shield", tint: .systemTeal, checked: adminPromptsOn)
         menu.addItem(admin)
         let login = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        style(login, title: "Open at Login", detail: "Start sudo-unlock when you sign in", symbol: "sunrise", tint: .systemIndigo, checked: SMAppService.mainApp.status == .enabled)
         menu.addItem(login)
         let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        style(quit, title: "Quit sudo-unlock", detail: nil, symbol: "power", tint: .secondaryLabelColor)
         menu.addItem(quit)
     }
 
-    private func action(_ title: String, _ arg: String, key: String = "", symbol name: String) -> NSMenuItem {
+    private func action(_ title: String, _ arg: String, key: String = "", symbol name: String, detail: String? = nil, tint: NSColor = .systemIndigo) -> NSMenuItem {
         let mi = NSMenuItem(title: title, action: #selector(run(_:)), keyEquivalent: key)
         mi.target = self
         mi.representedObject = arg
-        mi.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
         mi.isEnabled = !busy
+        style(mi, title: title, detail: detail, symbol: name, tint: tint)
         return mi
+    }
+
+    private func style(_ item: NSMenuItem, title: String, detail: String?, symbol: String, tint: NSColor, checked: Bool? = nil) {
+        item.view = MenuRowView(item: item, title: title, detail: detail, symbol: symbol, tint: tint, checked: checked)
+    }
+
+    func menu(_ menu: NSMenu, willHighlight highlightedItem: NSMenuItem?) {
+        for item in menu.items {
+            (item.view as? MenuRowView)?.highlighted = item === highlightedItem
+        }
     }
 
     @objc private func run(_ sender: NSMenuItem) {

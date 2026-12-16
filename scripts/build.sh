@@ -8,7 +8,7 @@ app=build/sudo-unlock.app
 rm -rf build && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/obj
 
 for arch in arm64 x86_64; do
-  swiftc -O -target "$arch-apple-macos14.0" -o "build/obj/sudo-unlock-$arch" Sources/main.swift
+  swiftc -O -target "$arch-apple-macos14.0" -o "build/obj/sudo-unlock-$arch" Sources/main.swift Sources/MenuViews.swift
 done
 lipo -create build/obj/sudo-unlock-arm64 build/obj/sudo-unlock-x86_64 -output "$app/Contents/MacOS/sudo-unlock-menu"
 
